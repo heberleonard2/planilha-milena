@@ -151,8 +151,14 @@ function SheetGrid({book,changes,selected,onSelect,selectedDeleted,onSelectDelet
     </table>
   </div>;
 }
-export function SpreadsheetReview({pay,measurement,paySheets=[]}:{pay:Workbook;measurement:Workbook|null;paySheets?:PayrollSheet[]}){
-  const [file,setFile]=useState<'pay'|'measurement'>('pay'),[selected,setSelected]=useState('');
+export type ReviewFile='pay'|'measurement';
+export function SpreadsheetReview({pay,measurement,paySheets=[],file:controlledFile,onFileChange,hasMeasurement,measurementNavigation}:{
+  pay:Workbook;measurement:Workbook|null;paySheets?:PayrollSheet[];file?:ReviewFile;
+  onFileChange?:(file:ReviewFile)=>void;hasMeasurement?:boolean;measurementNavigation?:React.ReactNode
+}){
+  const [localFile,setLocalFile]=useState<ReviewFile>('pay'),[selected,setSelected]=useState('');
+  const file=controlledFile??localFile;
+  const changeFile=(next:ReviewFile)=>{setLocalFile(next);onFileChange?.(next);setSelected('');};
   const [sheetIndex,setSheetIndex]=useState(0);
   const book=file==='pay'?(paySheets[sheetIndex]?.book||pay):measurement;
   const changes=useMemo(()=>book?.changes()||[],[book]);
@@ -197,13 +203,14 @@ export function SpreadsheetReview({pay,measurement,paySheets=[]}:{pay:Workbook;m
   return <div className="spreadsheet-review">
     <div className="sheet-controls">
       <div className="sheet-tabs">
-        {measurement?<Segmented value={file} onChange={v=>{setFile(v as typeof file);setSelected('');}} options={[{label:'Folha',value:'pay'},{label:'Medição',value:'measurement'}]}/>:<strong>Folha de pagamento</strong>}
+        {(hasMeasurement||measurement)?<Segmented aria-label="Tipo de planilha" value={file} onChange={v=>changeFile(v as ReviewFile)} options={[{label:'Folha',value:'pay'},{label:'Medição',value:'measurement'}]}/>:<strong>Folha de pagamento</strong>}
         {file==='pay'&&paySheets.length>1&&<div className="sheet-worksheets">
           <span>Aba da folha</span>
           <Segmented aria-label="Aba da folha" value={sheetIndex}
             options={paySheets.map((sheet,i)=>({value:i,label:sheet.name}))}
             onChange={i=>{setSheetIndex(Number(i));setSelected('');}}/>
         </div>}
+        {file==='measurement'&&measurementNavigation}
       </div>
       <div className="sheet-legend"><span/> {changes.length} células alteradas{book?.deletedRows.length?(' · '+book.deletedRows.length+' linhas removidas'):''}</div>
     </div>

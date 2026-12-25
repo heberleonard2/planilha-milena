@@ -29,7 +29,7 @@ Copie o arquivo de exemplo autorizado para esse caminho antes de executar
 2. Clique em **Processar**.
 3. Confira a grade da planilha. As células alteradas aparecem em amarelo. Selecione uma célula para ver o valor anterior, o novo e o motivo. Use a busca ou as setas para localizar alterações.
 4. Abra **Dados da medição e vínculos** para ajustar datas, número ou associações quando necessário.
-5. Baixe a folha corrigida e cada medição pela seleção correspondente. As medições ficam disponíveis somente quando um modelo é enviado.
+5. Baixe a folha corrigida e as medições pela seleção correspondente. Um modelo com várias abas é baixado em um único XLSX, com as abas corrigidas. As medições ficam disponíveis somente quando um modelo é enviado.
 
 A tela abre vazia. Os arquivos selecionados ficam em memória durante a sessão. Recarregar a página ou iniciar um novo processamento limpa o estado. A aplicação não utiliza armazenamento local.
 

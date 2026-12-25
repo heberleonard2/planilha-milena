@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, App, Button, Card, Collapse, ConfigProvider, DatePicker, Input, Segmented, Select, Table, Upload } from 'antd';
 import { ApartmentOutlined, ArrowLeftOutlined, CheckCircleOutlined, CloudUploadOutlined, DownloadOutlined, FileExcelOutlined, FileTextOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import ptBR from 'antd/locale/pt_BR';
@@ -7,9 +7,10 @@ import dayjs from 'dayjs';
 import 'dayjs/locale/pt-br';
 import { aggregate, mapWorkers, prepareMeasurement, processPayroll, serviceLabel } from '../lib/process';
 import type { Details, Payroll, PayrollGroup } from '../lib/process';
-import { readModels, matchModel, modelDetails } from '../lib/measurement-plans';
-import type { MeasurementModel, MeasurementSource } from '../lib/measurement-plans';
+import { readModels, matchModel, modelDetails, measurementReady, exportMeasurement } from '../lib/measurement-plans';
+import type { MeasurementModel, MeasurementSource, MeasurementResult } from '../lib/measurement-plans';
 import { SpreadsheetReview } from './SpreadsheetReview';
+import type { ReviewFile } from './SpreadsheetReview';
 import { downloadNames } from '../lib/filenames';
 import { norm } from '../lib/workbook';
 
@@ -100,20 +101,48 @@ function PayrollResult({session,onReset}:{session:PayrollSession;onReset:()=>voi
   </main>;
 }
 function ResultScreen({session,onReset}:{session:MeasurementSession;onReset:()=>void}){
+  const {message}=App.useApp();
   const [reference,setReference]=useState(''),[active,setActive]=useState(0);
+  const [reviewFile,setReviewFile]=useState<ReviewFile>('pay');
+  const [results,setResults]=useState<Record<string,MeasurementResult>>({});
+  const report=useCallback((key:string,result:MeasurementResult)=>{
+    setResults(old=>old[key]?.book===result.book&&old[key]?.modelId===result.modelId&&old[key]?.details===result.details
+      ?old:{...old,[key]:result});
+  },[]);
   const pay=useMemo(()=>reference?processPayroll(session.source.bytes,session.source.name,reference):session.pay,[reference,session]);
+  const download=(key:string)=>{
+    try{
+      const result=results[key],model=session.models.find(m=>m.id===result?.modelId);
+      if(!result||!model)return;
+      const group=result.group;
+      const firstTab=session.models.find(m=>m.sourceIndex===model.sourceIndex&&m.sheetIndex===0);
+      const naming=model.sheetCount>1?(Object.values(results).find(r=>r.modelId===firstTab?.id)||result):result;
+      const names=downloadNames(naming.details.month,model.sheetCount>1?pay.category:group.category,naming.details.number);
+      const duplicate=pay.groups.filter(g=>g.category===group.category).length>1;
+      const suffix=model.sheetCount>1?'':(group.civil&&group.category!=='Construção Civil'?' - CONSTRUCAO CIVIL':'')+
+        (duplicate?(/EMENDA/.test(norm(group.label))?' - EMENDA':group.label===group.category?'':' - '+norm(group.label)):'');
+      save(exportMeasurement(key,results,session.models,session.measurement),names.measurement.replace('.xlsx',suffix+'.xlsx'));
+    }catch(e){message.error((e as Error).message);}
+  };
+  const linked=pay.groups.map(g=>session.models.find(m=>m.id===(results[g.key]?.modelId||matchModel(g,session.models))));
+  const sharedSource=linked.length>1&&linked.every(m=>!!m&&m.sourceIndex===linked[0]?.sourceIndex&&m.sheetCount>1);
   return <main className="result-screen enter">
     <div className="result-heading"><div><h1>Resultado da conferência</h1><p>{session.source.name}</p></div>
       <Button icon={<ArrowLeftOutlined/>} onClick={onReset}>Novo processamento</Button></div>
-    {pay.groups.length>1&&<div className="group-switcher">
-      <strong>{pay.groups.length} medições</strong>
-      <Segmented value={active} onChange={v=>setActive(Number(v))} options={pay.groups.map((g,i)=>({label:g.label,value:i}))}/>
-    </div>}
     {pay.groups.map((group,i)=><GroupResult key={group.key} session={session} pay={pay} group={group}
-      active={active===i} onReference={setReference}/>)}
+      active={active===i} onReference={setReference} onReport={report}
+      reviewFile={reviewFile} onReviewFile={setReviewFile}
+      measurementNavigation={pay.groups.length>1?<div className="review-subnav">
+        <span>{sharedSource?'Aba da medição':'Selecionar medição'}</span>
+        <Segmented aria-label={sharedSource?'Aba da medição':'Selecionar medição'} value={active}
+          onChange={v=>{setActive(Number(v));setReviewFile('measurement');}} options={pay.groups.map((g,n)=>({label:g.label,value:n}))}/>
+      </div>:undefined}
+      bundleReady={measurementReady(group.key,results,session.models)} onDownload={()=>download(group.key)}/>)}
   </main>;
 }
-function GroupResult({session,pay,group,active,onReference}:{session:MeasurementSession;pay:Payroll;group:PayrollGroup;active:boolean;onReference:(month:string)=>void}){
+function GroupResult({session,pay,group,active,onReference,onReport,bundleReady,onDownload,reviewFile,onReviewFile,measurementNavigation}:{session:MeasurementSession;pay:Payroll;group:PayrollGroup;active:boolean;
+  onReference:(month:string)=>void;onReport:(key:string,result:MeasurementResult)=>void;bundleReady:boolean;onDownload:()=>void;
+  reviewFile:ReviewFile;onReviewFile:(file:ReviewFile)=>void;measurementNavigation?:React.ReactNode}){
   const {message}=App.useApp();
   const models=session.models;
   const [modelId,setModelId]=useState(()=>matchModel(group,models));
@@ -122,7 +151,6 @@ function GroupResult({session,pay,group,active,onReference}:{session:Measurement
   const [overrides,setOverrides]=useState<Record<string,number>>({});
   const [configOpen,setConfigOpen]=useState<string[]>([]);
   const settingsRef=useRef<HTMLDivElement>(null);
-  const groupSheets=useMemo(()=>pay.sheets.filter(s=>group.sheetNames.includes(s.name)),[pay,group]);
   const previousMonth=useRef(pay.month);
   useEffect(()=>{
     const old=previousMonth.current;
@@ -148,6 +176,9 @@ function GroupResult({session,pay,group,active,onReference}:{session:Measurement
   const groupTotal=group.workers.reduce((s,w)=>s+w.hours*w.rate,0);
   const payBlocked=pay.issues.some(i=>i.blocking);
   const canDownload=!!prepared.book&&!payBlocked&&Math.abs(total-groupTotal)<.01;
+  useEffect(()=>{
+    onReport(group.key,{modelId,book:canDownload?prepared.book:null,details,group});
+  },[onReport,group,modelId,canDownload,prepared.book,details]);
   const update=(key:keyof Details,value:string)=>{
     if(key==='month'&&value){onReference(value);return;}
     setDetails(d=>({...d,[key]:value}));
@@ -161,15 +192,10 @@ function GroupResult({session,pay,group,active,onReference}:{session:Measurement
     setConfigOpen(['config']);
     requestAnimationFrame(()=>settingsRef.current?.scrollIntoView({behavior:'smooth',block:'start'}));
   };
-  const download=(kind:'pay'|'measurement')=>{
-    if(kind==='pay'&&payBlocked)return;
-    if(kind==='measurement'&&(!canDownload||!prepared.book))return;
+  const downloadPayroll=()=>{
+    if(payBlocked)return;
     try{
-      const names=downloadNames(details.month,kind==='pay'?pay.category:group.category,details.number);
-      const duplicate=pay.groups.filter(g=>g.category===group.category).length>1;
-      const suffix=(group.civil&&group.category!=='Construção Civil'?' - CONSTRUCAO CIVIL':'')+
-        (duplicate?(/EMENDA/.test(norm(group.label))?' - EMENDA':group.label===group.category?'':' - '+norm(group.label)):'');
-      save(kind==='pay'?pay.book.export():prepared.book!.export(),kind==='pay'?names.payroll:names.measurement.replace('.xlsx',suffix+'.xlsx'));
+      save(pay.book.export(),downloadNames(details.month,pay.category).payroll);
     }catch(e){message.error((e as Error).message);}
   };
   const picker=(key:'month'|'start'|'end'|'signature',label:string)=><label>{label}
@@ -178,14 +204,21 @@ function GroupResult({session,pay,group,active,onReference}:{session:Measurement
   </label>;
   return <section className="group-result" hidden={!active}>
     {active&&<>
-      <div className="result-actions"><Button className="download-button payroll-download" type="dashed" size="small" icon={<DownloadOutlined/>} disabled={payBlocked} onClick={()=>download('pay')}>Baixar folha corrigida (.xlsx)</Button>
-        <Button className="download-button measurement-download" type="dashed" size="small" icon={<DownloadOutlined/>} disabled={!canDownload} onClick={()=>download('measurement')}>Baixar medição · {group.label}</Button></div>
-      {!canDownload&&<Alert className="result-alert" type="warning" showIcon title={!modelId?'Selecione o modelo desta medição.':unmapped.length?'Há serviços sem vínculo. Revise os vínculos para gerar a medição.':conflicts.length?'Há tarifas diferentes no mesmo serviço. Revise os vínculos.':prepared.error||'Revise os dados e as pendências da folha.'}
+      <div className="result-actions"><Button className="download-button payroll-download" type="dashed" size="small" icon={<DownloadOutlined/>} disabled={payBlocked} onClick={downloadPayroll}>Baixar folha corrigida (.xlsx)</Button>
+        {reviewFile==='pay'&&pay.groups.length>1
+          ?<Button className="download-button measurement-download" type="dashed" size="small" icon={<FileTextOutlined/>} onClick={()=>onReviewFile('measurement')}>Revisar medições</Button>
+          :<Button className="download-button measurement-download" type="dashed" size="small" icon={<DownloadOutlined/>} disabled={!canDownload||!bundleReady} onClick={onDownload}>
+            {model.sheetCount>1?'Baixar medição completa (.xlsx)':'Baixar medição · '+group.label}</Button>}</div>
+      {reviewFile==='measurement'&&model.sheetCount>1&&canDownload&&!bundleReady&&<p className="bundle-note">Conclua a revisão das demais abas para baixar o arquivo completo.</p>}
+      {reviewFile==='measurement'&&!canDownload&&<Alert className="result-alert" type="warning" showIcon title={!modelId?'Selecione o modelo desta medição.':unmapped.length?'Há serviços sem vínculo. Revise os vínculos para gerar a medição.':conflicts.length?'Há tarifas diferentes no mesmo serviço. Revise os vínculos.':prepared.error||'Revise os dados e as pendências da folha.'}
         action={<Button size="small" onClick={openSettings}>Revisar</Button>}/>}
+      {reviewFile==='pay'&&payBlocked&&<Alert className="result-alert" type="warning" showIcon title="A folha possui pendências."
+        description={pay.issues.filter(i=>i.blocking).map(i=>i.text).join(' ')}/>}
       <Card className="result-card" title={<div className="card-title"><h2>Revisão da planilha</h2></div>}>
-        <SpreadsheetReview pay={groupSheets[0]?.book||pay.book} paySheets={groupSheets} measurement={prepared.book}/>
+        <SpreadsheetReview pay={pay.book} paySheets={pay.sheets} measurement={prepared.book} hasMeasurement
+          file={reviewFile} onFileChange={onReviewFile} measurementNavigation={measurementNavigation}/>
       </Card>
-      <div ref={settingsRef}><Collapse className="settings-collapse" activeKey={configOpen} onChange={v=>setConfigOpen(Array.isArray(v)?v:[v])} items={[{
+      {reviewFile==='measurement'&&<div ref={settingsRef}><Collapse className="settings-collapse" activeKey={configOpen} onChange={v=>setConfigOpen(Array.isArray(v)?v:[v])} items={[{
         key:'config',label:'Dados da medição e vínculos',children:<>
           <div className="form-grid">
             {(models.length>1||pay.groups.length>1)&&<label className="wide">Modelo da medição
@@ -208,7 +241,7 @@ function GroupResult({session,pay,group,active,onReference}:{session:Measurement
           ]}/>
           {pay.issues.filter(i=>i.blocking).map((i,n)=><Alert key={n} type="warning" title={i.text} showIcon/>)}
         </>
-      }]}/></div>
+      }]}/></div>}
     </>}
   </section>;
 }

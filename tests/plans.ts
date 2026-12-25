@@ -41,8 +41,8 @@ assert.equal(education.groups[0].workers.length,2);
 const health=processPayroll(fixture('SAÚDE',['SAÚDE','EMENDA']));
 assert.deepEqual(health.groups.map(g=>g.label),['Saúde','Saúde · Emenda']);
 const models:MeasurementModel[]=[
-  {id:'main',category:'Saúde',amendment:false,name:'Saúde',bytes:new Uint8Array(),items:[]},
-  {id:'amend',category:'Saúde',amendment:true,name:'Emenda',bytes:new Uint8Array(),items:[]}
+  {id:'main',category:'Saúde',amendment:false,name:'Saúde',bytes:new Uint8Array(),items:[],sourceIndex:0,sheetIndex:0,sheetCount:2},
+  {id:'amend',category:'Saúde',amendment:true,name:'Emenda',bytes:new Uint8Array(),items:[],sourceIndex:0,sheetIndex:1,sheetCount:2}
 ];
 assert.deepEqual(health.groups.map(g=>matchModel(g,models)),['main','amend']);
 const original=fixture('SAÚDE',['SAÚDE','EMENDA']);

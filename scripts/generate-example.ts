@@ -1,0 +1,15 @@
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { Workbook } from '../src/lib/workbook';
+import { processPayroll, readMeasurement, mapWorkers, aggregate, defaultDetails, generateMeasurement } from '../src/lib/process';
+const bytes=(p:string)=>new Uint8Array(readFileSync(p));
+const pay=processPayroll(bytes('tests/fixtures/folha-prefeitura.xlsx'));
+const template=bytes('public/templates/infraestrutura.xlsx');
+const book=new Workbook(template), items=readMeasurement(book);
+const workers=mapWorkers(pay.workers,items,{});
+if(workers.some(w=>w.group===null)||pay.issues.some(i=>i.blocking))throw new Error('Exemplo exige revisão.');
+const result=aggregate(workers,items);
+const details=defaultDetails(pay,book,pay.category);
+const dir='outputs/prefeitura';mkdirSync(dir,{recursive:true});
+writeFileSync(dir+'/folha-prefeitura-corrigida.xlsx',pay.book.export());
+writeFileSync(dir+'/medicao-prefeitura.xlsx',generateMeasurement(template,result,details));
+console.log('Arquivos gerados em '+dir);

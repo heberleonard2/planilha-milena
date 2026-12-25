@@ -1,0 +1,36 @@
+{
+  "name": "gestao-medicoes",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "test": "tsx tests/check.ts && tsx tests/layout.ts",
+    "check": "astro check",
+    "example": "tsx scripts/generate-example.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@ant-design/icons": "6.3.4",
+    "@astrojs/react": "7.1.11",
+    "@xmldom/xmldom": "0.9.12",
+    "antd": "6.7.5",
+    "astro": "7.5.3",
+    "dayjs": "1.11.23",
+    "fflate": "0.8.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2"
+  }
+}

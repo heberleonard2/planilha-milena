@@ -31,6 +31,7 @@ export class Workbook {
   reasons = new Map<string,string>();
   deletedRows:number[] = [];
   deletedRowCells = new Map<number, {ref:string; state:CellState; style:number}[]>();
+  deletedRowReasons = new Map<number,string>();
   constructor(bytes: Uint8Array) {
     this.files = unzipSync(bytes);
     const read = (p: string) => { if (!this.files[p]) throw new Error('Arquivo Excel incompleto.'); return strFromU8(this.files[p]); };

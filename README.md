@@ -37,6 +37,7 @@ A tela abre vazia. Os arquivos selecionados ficam em memória durante a sessão.
 
 - Os cabeçalhos identificam as colunas de horas, tarifas e valores. A posição das colunas e a quantidade de itens da medição podem variar.
 - Linhas vazias na tabela de funcionários são removidas. Linhas sem nome que contenham dados de entrada exigem revisão.
+- Itens com nome e sem horas normais ou extras, inclusive quando ambas são zero, também são removidos.
 - O responsável e o cargo da medição enviada são preservados, salvo edição manual.
 - Horas extras vazias recebem zero. Somatórios e fórmulas aritméticas ou SUM são conferidos e recalculados.
 - O mês do nome da folha tem prioridade quando identificado. Caso contrário, é usado o título da folha. O período padrão cobre o mês inteiro. O número da medição é inferido da referência do modelo e pode ser editado.

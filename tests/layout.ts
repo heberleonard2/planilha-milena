@@ -25,7 +25,7 @@ const source=shifted(bytes('tests/fixtures/folha-prefeitura.xlsx'));
 const template=shifted(bytes('public/templates/infraestrutura.xlsx'));
 const pay=processPayroll(source,'','2027-02');
 assert.equal(pay.month,'2027-02');
-assert.equal(pay.workers.length,92);
+assert.equal(pay.workers.length,91);
 assert.ok(pay.book.changes().some(c=>c.reason.includes('Referência')));
 const book=new Workbook(template),items=readMeasurement(book),layout=measurementLayout(book);
 const mapped=mapWorkers(pay.workers,items,{});

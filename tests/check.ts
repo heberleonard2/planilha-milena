@@ -12,7 +12,7 @@ const mapped=mapWorkers(p.workers,items,{});
 const result=aggregate(mapped,items);
 assert.equal(p.category,'Infraestrutura');
 assert.equal(p.month,'2026-12');
-assert.equal(p.workers.length,92);
+assert.equal(p.workers.length,91);
 assert.equal(p.zeros,4);
 assert.equal(p.issues.some(i=>i.blocking),false);
 assert.equal(mapped.filter(w=>w.group===null).length,0);
@@ -40,14 +40,17 @@ assert.equal(details.position,'Secretário Mun. de Infraestrutura');
 assert.equal(output.value('C30'),template.value('C30'));
 assert.equal(output.value('C31'),template.value('C31'));
 
-assert.deepEqual(p.book.deletedRows,[118,141]);
+assert.deepEqual(p.book.deletedRows,[96,118,141]);
 const originalBook=new Workbook(source);
 for(const row of p.book.deletedRows){
   const cells=p.book.deletedRowCells.get(row);
   assert.ok(cells?.length);
   for(const cell of cells)assert.equal(cell.state.value,originalBook.value(cell.ref));
 }
-assert.equal(p.book.rowAfterDeletion(145),143);
+assert.equal(p.book.rowAfterDeletion(145),142);
 assert.equal(reopened.calculate().errors.length,0);
-assert.equal(reopened.value('B118'),new Workbook(source).value('B119'));
-assert.equal(reopened.value('B140'),new Workbook(source).value('B142'));
+assert.equal(reopened.value('B'+p.book.rowAfterDeletion(119)),originalBook.value('B119'));
+assert.equal(reopened.value('B'+p.book.rowAfterDeletion(142)),originalBook.value('B142'));
+const withExtra=new Workbook(source);
+withExtra.set('K96',2);
+assert.ok(!processPayroll(withExtra.export()).book.deletedRows.includes(96));

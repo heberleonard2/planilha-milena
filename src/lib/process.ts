@@ -116,6 +116,15 @@ export function processPayroll(bytes:Uint8Array,filename='',referenceOverride=''
     }
     if(typeof book.value(at(layout.id,r))==='number' && name && !/^TOTAL/.test(norm(label))){
       const l=layout;
+      const noHours=[l.normal,l.extra].every(c=>{
+        const value=book.value(c+r);
+        return value===''||value===0;
+      });
+      if(noHours){
+        emptyRows.push(r);
+        book.deletedRowReasons.set(r,'Item removido porque não possui horas normais nem horas extras.');
+        continue;
+      }
       if(book.value(l.extra+r)===''){book.set(l.extra+r,0,'Hora extra vazia preenchida com zero');zeros++;}
       let normal=num(book.value(l.normal+r));
       const extra=num(book.value(l.extra+r)), rate=num(book.value(l.rate+r));

@@ -207,7 +207,7 @@ export function SpreadsheetReview({pay,measurement}:{pay:Workbook;measurement:Wo
             <Button size="small" icon={<ArrowRightOutlined/>} aria-label="Próxima alteração" disabled={!entries.length} onClick={()=>move(1)}/>
           </div>
         </div>
-        {deleted!==null?<p className="inspector-reason">Linha removida por estar sem funcionário e sem horas informadas. A linha vermelha mostra os valores originais.</p>:change?<><div className="inspector-values"><div><span>Antes</span><strong>{detailValue(change.before,change.reason)}</strong></div><ArrowRightOutlined/><div><span>Depois</span><strong>{detailValue(change.after,change.reason)}</strong></div></div>
+        {deleted!==null?<p className="inspector-reason">{book.deletedRowReasons.get(deleted)||'Linha removida por estar sem funcionário e sem horas informadas.'} A linha vermelha mostra os valores originais.</p>:change?<><div className="inspector-values"><div><span>Antes</span><strong>{detailValue(change.before,change.reason)}</strong></div><ArrowRightOutlined/><div><span>Depois</span><strong>{detailValue(change.after,change.reason)}</strong></div></div>
           <p className="inspector-reason">{change.reason==='Recálculo de fórmula'?'Resultado atualizado após o recálculo das fórmulas dependentes.':change.reason}</p>
           {(change.before.formula||change.after.formula)&&<details className="inspector-formulas"><summary>Fórmulas</summary>
             <div>Antes <code>{change.before.formula?'='+change.before.formula:'—'}</code></div>

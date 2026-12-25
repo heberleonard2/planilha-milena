@@ -66,7 +66,7 @@ function UploadScreen({onProcess}:{onProcess:(s:Session)=>void}){
     <Card className="upload-card">
       <div className="upload-grid">{zone('pay',pay)}{zone('measurement',measurement)}</div>
       {error&&<Alert className="upload-error" type="error" showIcon title={error}/>}
-      <div className="upload-footer"><span>Arquivos XLSX</span><Button className="process-button" type="primary" size="large" icon={<PlayCircleOutlined/>} disabled={!pay} style={pay?{color:"#ffffff"}:undefined} loading={busy} onClick={process}>Processar</Button></div>
+      <div className="upload-footer"><span>Arquivos XLSX</span><Button className="process-button" type="primary" size="small" icon={<PlayCircleOutlined/>} disabled={!pay} style={pay?{color:"#ffffff"}:undefined} loading={busy} onClick={process}>Processar</Button></div>
     </Card>
   </main>;
 }
@@ -87,7 +87,7 @@ function PayrollResult({session,onReset}:{session:PayrollSession;onReset:()=>voi
       <div><span>Bruto conferido</span><strong>{brl(pay.total)}</strong></div>
       <div><span>Células alteradas</span><strong>{changes}</strong></div>
     </div>
-    <div className="result-actions"><Button className="download-button payroll-download" type="dashed" size="large" icon={<DownloadOutlined/>} disabled={blocked} onClick={download}>Baixar folha corrigida (.xlsx)</Button></div>
+    <div className="result-actions"><Button className="download-button payroll-download" type="dashed" size="small" icon={<DownloadOutlined/>} disabled={blocked} onClick={download}>Baixar folha corrigida (.xlsx)</Button></div>
     {blocked&&<Alert className="result-alert" type="warning" showIcon title="A folha possui pendências." description={pay.issues.filter(i=>i.blocking).map(i=>i.text).join(' ')}/>}
     <Card className="result-card" title={<div className="card-title"><h2>Revisão da folha</h2></div>}>
       <SpreadsheetReview pay={pay.book} measurement={null}/>
@@ -153,8 +153,8 @@ function ResultScreen({session,onReset}:{session:MeasurementSession;onReset:()=>
       <div><span>Medição</span><strong>{prepared.book?brl(total):'—'}</strong></div>
       <div><span>Células alteradas</span><strong>{payChanges.length+medChanges.length}</strong></div>
     </div>
-    <div className="result-actions"><Button className="download-button payroll-download" type="dashed" size="large" icon={<DownloadOutlined/>} disabled={!canDownload} onClick={()=>download('pay')}>Baixar folha corrigida (.xlsx)</Button>
-      <Button className="download-button measurement-download" type="dashed" size="large" icon={<DownloadOutlined/>} disabled={!canDownload} onClick={()=>download('measurement')}>Baixar medição corrigida (.xlsx)</Button></div>
+    <div className="result-actions"><Button className="download-button payroll-download" type="dashed" size="small" icon={<DownloadOutlined/>} disabled={!canDownload} onClick={()=>download('pay')}>Baixar folha corrigida (.xlsx)</Button>
+      <Button className="download-button measurement-download" type="dashed" size="small" icon={<DownloadOutlined/>} disabled={!canDownload} onClick={()=>download('measurement')}>Baixar medição corrigida (.xlsx)</Button></div>
     {!canDownload&&<Alert className="result-alert" type="warning" showIcon title={unmapped.length?'Há serviços sem vínculo. Revise os vínculos para gerar a medição.':conflicts.length?'Há tarifas diferentes no mesmo serviço. Revise os vínculos.':prepared.error||'Revise os dados e as pendências da folha.'}
       action={<Button size="small" onClick={()=>setConfigOpen(['config'])}>Revisar</Button>}/>}
     <Card className="result-card" title={<div className="card-title"><h2>Revisão da planilha</h2></div>}>
@@ -193,5 +193,5 @@ function DashboardContent(){
   </div>;
 }
 export default function Dashboard(){
-  return <ConfigProvider locale={ptBR} theme={{token:{colorPrimary:'#6951d8',borderRadius:10,fontFamily:'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',colorText:'#252525',colorTextSecondary:'#70706f'}}}><App><DashboardContent/></App></ConfigProvider>;
+  return <ConfigProvider locale={ptBR} componentSize="small" theme={{token:{colorPrimary:'#6951d8',borderRadius:10,fontFamily:'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',colorText:'#252525',colorTextSecondary:'#70706f'}}}><App><DashboardContent/></App></ConfigProvider>;
 }

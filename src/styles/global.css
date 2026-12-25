@@ -36,7 +36,7 @@
 .inspector-formulas{font-size:12px;color:#6c6250;margin-top:7px;overflow-wrap:anywhere}
 .inspector-formulas summary{cursor:pointer;font-weight:600}
 .inspector-formulas code{white-space:normal;word-break:break-all}
-.sheet-scroll{position:relative;overflow:auto;max-height:560px;min-height:260px;border:1px solid #d8d8d2;border-radius:9px;background:#fff;overscroll-behavior:contain}
+.sheet-scroll{position:relative;overflow:auto;max-height:420px;min-height:180px;border:1px solid #d8d8d2;border-radius:9px;background:#fff;overscroll-behavior:contain}
 .sheet-table{border-spacing:0;border-collapse:separate;table-layout:fixed;width:max-content;min-width:100%;font-size:12px;color:#252525}
 .sheet-table th,.sheet-table td{border-right:1px solid #deded9;border-bottom:1px solid #deded9}
 .sheet-table thead th{position:sticky;top:0;z-index:3;height:26px;background:#efefeb;color:#62625c;text-align:center;font-size:11px;font-weight:600}
@@ -48,7 +48,7 @@
 .sheet-table td.sheet-selected{outline:2px solid #7655d3;outline-offset:-2px;z-index:1}
 .sheet-table td:focus-visible{outline:2px solid #7655d3;outline-offset:-2px}
 .sheet-empty{padding:20px;color:#70706a;font-size:13px;border:1px dashed #deded8;border-radius:9px}
-@media(max-width:620px){.inspector-nav .ant-select{width:155px}.sheet-scroll{max-height:440px}.cell-inspector{padding:10px}}
+@media(max-width:620px){.inspector-nav .ant-select{width:155px}.sheet-scroll{max-height:340px}.cell-inspector{padding:10px}}
 .sheet-table td:has(.sheet-spill){overflow:visible}
 .sheet-cell-text.sheet-spill{position:absolute;left:5px;top:50%;transform:translateY(-50%);z-index:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;line-height:1.45}
 .sheet-changed .sheet-spill{background:#ffe7a6;border-radius:2px}
@@ -56,7 +56,7 @@
 .upload-screen,.result-screen{width:100%;max-width:none;margin:0 auto;padding-left:clamp(20px,3vw,44px);padding-right:clamp(20px,3vw,44px)}
 @media(max-width:620px){.upload-screen,.result-screen{padding-left:14px;padding-right:14px}}
 .result-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin:16px 0 20px}
-.result-actions .download-button{height:52px;font-size:15px;font-weight:680;border-radius:11px;border-style:dashed;border-width:1.5px;box-shadow:none}
+.result-actions .download-button{height:36px;font-size:13px;font-weight:650;border-radius:8px;border-style:dashed;border-width:1.5px;box-shadow:none}
 .result-actions .payroll-download{--download-bg:#edf7f1;--download-hover:#dcefe4;--download-color:#236747;--download-border:#73a88b}
 .result-actions .measurement-download{--download-bg:#fff5e9;--download-hover:#ffead2;--download-color:#915019;--download-border:#c79560}
 .result-actions .download-button:not(:disabled){background:var(--download-bg)!important;border-color:var(--download-border)!important;color:var(--download-color)!important}
@@ -64,3 +64,5 @@
 .sheet-table .sheet-deleted-row td,.sheet-table .sheet-deleted-row .sheet-row-number{background:#ffe5e3!important;color:#962f30!important;border-bottom-color:#edb4b0;cursor:pointer}
 .sheet-table .sheet-deleted-row .sheet-row-number{font-weight:700}
 .sheet-table .sheet-deleted-row.is-selected td,.sheet-table .sheet-deleted-row.is-selected .sheet-row-number{box-shadow:inset 0 2px #c84c48,inset 0 -2px #c84c48}
+
+.result-card .ant-card-head{padding:9px 14px}.result-card .ant-card-body{padding:12px 14px}.result-card .card-title h2{font-size:16px}.sheet-controls{margin-bottom:8px}.cell-inspector{padding:9px 11px;margin-bottom:9px}.inspector-values{margin-top:6px}.inspector-reason{margin-top:6px}

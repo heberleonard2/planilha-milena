@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import { unzipSync } from 'fflate';
 import { Workbook } from '../src/lib/workbook';
 import { processPayroll,readMeasurement,mapWorkers,aggregate,defaultDetails,generateMeasurement } from '../src/lib/process';
+import { downloadNames } from '../src/lib/filenames';
+assert.deepEqual(downloadNames('2026-12','Prefeitura','6'),{
+  payroll:'DEZEMBRO 2026 - FOLHA INFRAESTRUTURA - ATA SRP 023-2026.xlsx',
+  measurement:'MEDICAO 06 INFRAESTRUTURA - ATA SRP 023-2026 - DEZEMBRO 2026.xlsx'
+});
+assert.equal(downloadNames('2027-01','Assistência Social','12').measurement,
+  'MEDICAO 12 ASSISTENCIA SOCIAL - ATA SRP 023-2026 - JANEIRO 2027.xlsx');
 const bytes=(p:string)=>new Uint8Array(readFileSync(p));
 const source=bytes('tests/fixtures/folha-prefeitura.xlsx');
 const p=processPayroll(source);

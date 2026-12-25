@@ -9,6 +9,7 @@ import { Workbook } from '../lib/workbook';
 import { aggregate, categories, defaultDetails, mapWorkers, prepareMeasurement, processPayroll, readMeasurement, serviceLabel } from '../lib/process';
 import type { Category, Details, Item, Payroll } from '../lib/process';
 import { SpreadsheetReview } from './SpreadsheetReview';
+import { downloadNames } from '../lib/filenames';
 
 const brl=(v:number)=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 type Source={bytes:Uint8Array;name:string};
@@ -76,7 +77,7 @@ function PayrollResult({session,onReset}:{session:PayrollSession;onReset:()=>voi
   const changes=useMemo(()=>pay.book.changes().length,[pay]);
   const download=()=>{
     if(blocked)return;
-    try{save(pay.book.export(),'folha-corrigida'+(pay.month?'-'+pay.month:'')+'.xlsx');}
+    try{save(pay.book.export(),downloadNames(pay.month,pay.category).payroll);}
     catch(e){message.error((e as Error).message);}
   };
   return <main className="result-screen enter">
@@ -134,7 +135,10 @@ function ResultScreen({session,onReset}:{session:MeasurementSession;onReset:()=>
   };
   const download=(kind:'pay'|'measurement')=>{
     if(!canDownload||!prepared.book)return;
-    try{save(kind==='pay'?pay.book.export():prepared.book.export(),(kind==='pay'?'folha-corrigida':'medicao-'+details.number)+'-'+details.month+'.xlsx');}
+    try{
+      const names=downloadNames(details.month,category,details.number);
+      save(kind==='pay'?pay.book.export():prepared.book.export(),kind==='pay'?names.payroll:names.measurement);
+    }
     catch(e){message.error((e as Error).message);}
   };
   const picker=(key:'month'|'start'|'end'|'signature',label:string)=><label>{label}

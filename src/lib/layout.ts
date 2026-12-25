@@ -24,7 +24,7 @@ export type MeasurementLayout={
 };
 export function measurementLayout(b:Workbook):MeasurementLayout{
   const title=findText(b,/^MEDICAO\s*N/), period=findText(b,/^PERIODO DA MEDICAO/),
-    month=findText(b,/^MES DE REFERENCIA/), secretary=findText(b,/^SECRETARIA MUNICIPAL/);
+    month=findText(b,/^MES DE REFERENCIA/), secretary=findText(b,/^SECRETARIA (?:MUNICIPAL|DE|DO|DA)/);
   const contract=findText(b,/^(ATA DE REGISTRO DE PRECOS|CONTRATO\b)/),global=findText(b,/^VALOR GLOBAL/);
   const header=b.rows().find(r=>{const c=headerColumns(b,r);return c(/^ITEM$/)&&c(/DESCRICAO/)&&c(/VALOR.*HORA/)&&c(/QTD.*HORA|QUANT.*HORA/);});
   if(!title||!period||!month||!secretary||!header)throw new Error('Não foi possível identificar os cabeçalhos da medição.');

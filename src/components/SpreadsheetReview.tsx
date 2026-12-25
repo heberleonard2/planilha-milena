@@ -5,6 +5,7 @@ import { strFromU8 } from 'fflate';
 import { Workbook, colName, colNum } from '../lib/workbook';
 import { colOf, rowOf } from '../lib/layout';
 import type { CellChange, CellState } from '../lib/workbook';
+import type { PayrollSheet } from '../lib/process';
 
 type Range={row:number;col:number;rows:number;cols:number};
 type SheetView={columns:number[];lastRow:number;merges:Map<string,Range>;covered:Set<string>;widths:Map<number,number>;heights:Map<number,number>;styles:Map<number,React.CSSProperties>;formats:Map<number,string>};
@@ -150,9 +151,10 @@ function SheetGrid({book,changes,selected,onSelect,selectedDeleted,onSelectDelet
     </table>
   </div>;
 }
-export function SpreadsheetReview({pay,measurement}:{pay:Workbook;measurement:Workbook|null}){
+export function SpreadsheetReview({pay,measurement,paySheets=[]}:{pay:Workbook;measurement:Workbook|null;paySheets?:PayrollSheet[]}){
   const [file,setFile]=useState<'pay'|'measurement'>('pay'),[selected,setSelected]=useState('');
-  const book=file==='pay'?pay:measurement;
+  const [sheetIndex,setSheetIndex]=useState(0);
+  const book=file==='pay'?(paySheets[sheetIndex]?.book||pay):measurement;
   const changes=useMemo(()=>book?.changes()||[],[book]);
   const byRef=useMemo(()=>new Map(changes.map(c=>[c.ref,c])),[changes]);
   const first=changes.find(c=>/Subtotal bruto/i.test(c.reason))||changes.find(c=>/Período/i.test(c.reason))||changes[0];
@@ -194,7 +196,15 @@ export function SpreadsheetReview({pay,measurement}:{pay:Workbook;measurement:Wo
   };
   return <div className="spreadsheet-review">
     <div className="sheet-controls">
-      {measurement?<Segmented value={file} onChange={v=>{setFile(v as typeof file);setSelected('');}} options={[{label:'Folha',value:'pay'},{label:'Medição',value:'measurement'}]}/>:<strong>Folha de pagamento</strong>}
+      <div className="sheet-tabs">
+        {measurement?<Segmented value={file} onChange={v=>{setFile(v as typeof file);setSelected('');}} options={[{label:'Folha',value:'pay'},{label:'Medição',value:'measurement'}]}/>:<strong>Folha de pagamento</strong>}
+        {file==='pay'&&paySheets.length>1&&<div className="sheet-worksheets">
+          <span>Aba da folha</span>
+          <Segmented aria-label="Aba da folha" value={sheetIndex}
+            options={paySheets.map((sheet,i)=>({value:i,label:sheet.name}))}
+            onChange={i=>{setSheetIndex(Number(i));setSelected('');}}/>
+        </div>}
+      </div>
       <div className="sheet-legend"><span/> {changes.length} células alteradas{book?.deletedRows.length?(' · '+book.deletedRows.length+' linhas removidas'):''}</div>
     </div>
     {!book?<div className="sheet-empty">Conclua os dados da medição para visualizar a planilha.</div>:<>
@@ -215,7 +225,7 @@ export function SpreadsheetReview({pay,measurement}:{pay:Workbook;measurement:Wo
             <div>Depois <code>{change.after.formula?'='+change.after.formula:'—'}</code></div>
           </details>}</>:<p className="inspector-reason">{current?'Esta célula não foi alterada.':'Nenhuma célula foi alterada neste arquivo.'}</p>}
       </div>
-      <div ref={gridHost}><SheetGrid key={file} book={book} changes={changes} selected={current} onSelect={ref=>select(ref)} selectedDeleted={deleted} onSelectDeleted={row=>select('deleted:'+row)}/></div>
+      <div ref={gridHost}><SheetGrid key={file+'-'+sheetIndex} book={book} changes={changes} selected={current} onSelect={ref=>select(ref)} selectedDeleted={deleted} onSelectDeleted={row=>select('deleted:'+row)}/></div>
     </>}
   </div>;
 }

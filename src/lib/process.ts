@@ -1,12 +1,14 @@
-import { Workbook, norm, colNum } from './workbook';
+import { Workbook, norm, colNum, colName } from './workbook';
 import { at, colOf, rowOf, findText, getMonth, months, headerColumns, measurementLayout, valueAt } from './layout';
 
 export const categories = ['Saúde','Educação','Limpeza Pública','Assistência Social','Construção Civil','Infraestrutura'] as const;
 export type Category = typeof categories[number];
-type Layout = { id:string; name:string; role:string; extra:string; normal:string; hours:string; rate:string; gross:string; net?:string; iss?:string; pay?:string; tax?:string; issRate:number; taxRate:number };
+type Layout = { id:string; name:string; role:string; extra?:string; normal:string; hours?:string; rate:string; gross:string; net?:string; iss?:string; pay?:string; tax?:string; issRate:number; taxRate:number };
 export type Worker = { row:number; role:string; hours:number; rate:number; key:string; group:number | null };
 export type Issue = { type:'info'|'warning'; text:string; blocking?:boolean };
-export type Payroll = { book:Workbook; workers:Worker[]; issues:Issue[]; category:Category; month:string; total:number; extras:number; corrected:number; zeros:number; signer:string; position:string; title:string; signature:string };
+export type PayrollSheet = {name:string;book:Workbook};
+export type PayrollGroup = {key:string;label:string;category:Category;sheetNames:string[];workers:Worker[];civil:boolean};
+export type Payroll = { book:Workbook; sheets:PayrollSheet[]; groups:PayrollGroup[]; workers:Worker[]; issues:Issue[]; category:Category; month:string; total:number; extras:number; corrected:number; zeros:number; signer:string; position:string; title:string; signature:string };
 export type Details = { number:string; start:string; end:string; month:string; contract:string; global:string; secretary:string; signer:string; position:string; signature:string };
 export type Item = { row:number; description:string; rate:number; hours:number; total:number };
 
@@ -18,14 +20,19 @@ function layoutFrom(b:Workbook,r:number): Layout | null {
   const find=(s:RegExp)=>cells.find(([,v])=>s.test(v))?.[0];
   const extra=find(/HORA.*EXTRA/),normal=find(/HORA.*NORMAL/),hours=find(/TOTAL.*HORA/),rate=find(/VALOR.*HORA/),gross=find(/VALOR BRUTO/);
   const id=find(/^N[º°.]?$/),name=find(/^NOME$/),role=find(/^FUNCAO$/);
-  if(!extra||!normal||!hours||!rate||!gross||!id||!name||!role)return null;
+  const dailyRate=find(/(?:VL\.?|VALOR).*DIARIA/);
+  const daily=find(/^DIARIA$/)||(!normal&&dailyRate&&colNum(dailyRate)>1?colName(colNum(dailyRate)-1):undefined);
+  const quantity=normal||daily,unitRate=rate||dailyRate;
+  const grossValue=gross||find(/VL\.?\s*BRUTO/);
+  if((!daily&&(!extra||!hours))||!quantity||!unitRate||!grossValue||!id||!name||!role)return null;
   const iss=find(/ISS/),tax=find(/IMPOSTOS|TAXAS.*LUCRO/);
   const pct=(col:string|undefined, fallback:number)=>{const match=col?String(b.value(col+r)).match(/(\d+(?:[.,]\d+)?)\s*%/):null;return match?Number(match[1].replace(',','.'))/100:fallback;};
-  return {id,name,role,extra,normal,hours,rate,gross,net:find(/VALOR LIQUIDO/),iss,pay:find(/VALOR PAG/),tax,issRate:pct(iss,.03),taxRate:pct(tax,.25)};
+  return {id,name,role,extra:daily?undefined:extra,normal:quantity,hours:daily?undefined:hours,rate:unitRate,gross:grossValue,net:find(/(?:VALOR|VL\.?)\s*LIQUIDO/),iss,pay:find(/VALOR PAG/),tax,issRate:pct(iss,.03),taxRate:pct(tax,.25)};
 }
 function categoryOf(title:string):Category {
   const s=norm(title);
   if(/PREFEITURA|INFRAESTRUTURA/.test(s))return 'Infraestrutura';
+  if(/CONSTRUCAO CIVIL|CONST\. CIVIL/.test(s))return 'Construção Civil';
   if(/SOCIAL|S\. SOCIAL/.test(s))return 'Assistência Social';
   if(/SAUDE/.test(s))return 'Saúde';
   if(/EDUCACAO/.test(s))return 'Educação';
@@ -70,7 +77,43 @@ function dateInText(text:string):string {
   return +d>0 && +d<=Number(referenceDate(month).end.slice(-2))?month+'-'+d:'';
 }
 export function processPayroll(bytes:Uint8Array,filename='',referenceOverride=''):Payroll {
-  const book=new Workbook(bytes), issues:Issue[]=[], workers:Worker[]=[];
+  const books=Workbook.openSheets(bytes);
+  const payrollBooks=books.filter(book=>book.rows().some(row=>!!layoutFrom(book,row)));
+  if(!payrollBooks.length)throw new Error('Não encontrei linhas de funcionários com os cabeçalhos de horas e valores esperados.');
+  const titleMonths=payrollBooks.map(book=>getMonth(valueAt(book,findText(book,/^FOLHA\b/)))).filter(Boolean);
+  if(!referenceOverride&&!getMonth(filename)&&new Set(titleMonths).size>1)
+    throw new Error('As abas têm meses de referência diferentes. Informe uma referência única antes de processar.');
+  const month=referenceOverride||getMonth(filename)||titleMonths[0]||'';
+  const results=payrollBooks.map(book=>processPayrollSheet(book,filename,month));
+  const first=results[0];
+  const workers=results.flatMap(result=>result.workers);
+  if(!workers.length)throw new Error('Não encontrei funcionários com horas informadas nas abas da folha.');
+  if(books.length>1&&books.some(book=>book.deletedRows.length)&&books.some(book=>[...book.formulas.values()].some(f=>f.includes('!'))))
+    throw new Error('Esta pasta contém fórmulas entre abas e linhas a remover. Revise essas referências antes de processar.');
+  const issues=results.flatMap((result,i)=>result.issues.map(issue=>({
+    ...issue,text:books.length>1?payrollBooks[i].sheetName+' · '+issue.text:issue.text
+  })));
+  for(const book of books.filter(b=>!payrollBooks.includes(b))){
+    if(book.rows().some(row=>book.refsInRow(row).some(ref=>book.value(ref)!=='')))
+      issues.push({type:'warning',blocking:true,text:'A aba '+book.sheetName+' não tem cabeçalhos de folha reconhecidos. Confira se contém dados a incluir.'});
+  }
+  const split=first.category==='Construção Civil'||first.category==='Saúde';
+  const groups:PayrollGroup[]=split?results.map((result,i)=>{
+    const name=payrollBooks[i].sheetName,n=norm(name+' '+result.title);
+    let category:Category=first.category;
+    if(first.category==='Construção Civil'){
+      const sheet=norm(name);
+      category=/SAUDE/.test(sheet)?'Saúde':/EDUCACAO/.test(sheet)?'Educação':/OBRAS|INFRA/.test(sheet)?'Infraestrutura':first.category;
+    }
+    const label=category+(/EMENDA/.test(n)?' · Emenda':'');
+    return {key:'sheet-'+i,label,category,sheetNames:[name],workers:result.workers,civil:first.category==='Construção Civil'};
+  }):[{key:'principal',label:first.category,category:first.category,sheetNames:payrollBooks.map(b=>b.sheetName),workers,civil:false}];
+  return {...first,book:payrollBooks[0],sheets:payrollBooks.map(book=>({name:book.sheetName,book})),groups,workers,issues,month,
+    total:results.reduce((n,r)=>n+r.total,0),extras:results.reduce((n,r)=>n+r.extras,0),
+    corrected:results.reduce((n,r)=>n+r.corrected,0),zeros:results.reduce((n,r)=>n+r.zeros,0)};
+}
+function processPayrollSheet(book:Workbook,filename:string,referenceOverride:string):Omit<Payroll,'sheets'|'groups'> {
+  const issues:Issue[]=[], workers:Worker[]=[];
   let originalTotal:number|undefined;
   const rows=book.rows();
   const titleRef=findText(book,/^FOLHA\b/);
@@ -109,26 +152,26 @@ export function processPayroll(bytes:Uint8Array,filename='',referenceOverride=''
     if(typeof book.value(at(layout.id,r))==='number'&&!name&&!/^TOTAL/.test(norm(label))){
       const l=layout;
       const metadata=book.refsInRow(r).some(ref=>colOf(ref)!==l.id&&colNum(colOf(ref))<colNum(l.normal)&&String(book.value(ref)).trim()!=='');
-      const hasHours=[l.normal,l.extra].some(c=>book.value(c+r)!==''&&book.value(c+r)!==0);
+      const hasHours=[l.normal,l.extra].some(c=>!!c&&book.value(c+r)!==''&&book.value(c+r)!==0);
       if(!metadata&&!hasHours)emptyRows.push(r);
       else issues.push({type:'warning',blocking:true,text:'Linha '+r+' tem dados sem nome. Confira a folha antes de gerar.'});
       continue;
     }
     if(typeof book.value(at(layout.id,r))==='number' && name && !/^TOTAL/.test(norm(label))){
       const l=layout;
-      const noHours=[l.normal,l.extra].every(c=>{
+      const noHours=[l.normal,l.extra].filter((c):c is string=>!!c).every(c=>{
         const value=book.value(c+r);
         return value===''||value===0;
       });
       if(noHours){
         emptyRows.push(r);
-        book.deletedRowReasons.set(r,'Item removido porque não possui horas normais nem horas extras.');
+        book.deletedRowReasons.set(r,l.hours?'Item removido porque não possui horas normais nem horas extras.':'Item removido porque não possui quantidade de diárias.');
         continue;
       }
-      if(book.value(l.extra+r)===''){book.set(l.extra+r,0,'Hora extra vazia preenchida com zero');zeros++;}
+      if(l.extra&&book.value(l.extra+r)===''){book.set(l.extra+r,0,'Hora extra vazia preenchida com zero');zeros++;}
       let normal=num(book.value(l.normal+r));
-      const extra=num(book.value(l.extra+r)), rate=num(book.value(l.rate+r));
-      if(book.value(l.normal+r)==='' && book.value(l.hours+r)===0 && book.value(l.gross+r)===0){
+      const extra=l.extra?num(book.value(l.extra+r)):0, rate=num(book.value(l.rate+r));
+      if(book.value(l.normal+r)==='' && l.hours && book.value(l.hours+r)===0 && book.value(l.gross+r)===0){
         normal=0;
         issues.push({type:'info',text:'Linha '+r+': hora normal vazia considerada zero, pois os totais originais são zero.'});
       }
@@ -141,8 +184,8 @@ export function processPayroll(bytes:Uint8Array,filename='',referenceOverride=''
       workers.push({row:r,role,hours,rate,key,group:null});
       total+=gross;extras+=extra;section.push(r);allRows.push(r);
       const expected: [string|undefined,number,string][]=[
-        [l.hours,hours,l.normal+r+'+'+l.extra+r],
-        [l.gross,gross,l.hours+r+'*'+l.rate+r],
+        [l.hours,hours,l.normal+r+'+'+(l.extra?l.extra+r:'0')],
+        [l.gross,gross,(l.hours||l.normal)+r+'*'+l.rate+r],
         [l.iss,gross*l.issRate,l.gross+r+'*'+l.issRate],
         [l.pay,gross*(1-l.issRate),l.iss?l.gross+r+'-'+l.iss+r:l.gross+r],
         [l.tax,gross*(1-l.issRate)*l.taxRate,l.pay?l.pay+r+'*'+l.taxRate:'0'],
@@ -159,7 +202,7 @@ export function processPayroll(bytes:Uint8Array,filename='',referenceOverride=''
     } else {
       const rowRefs=book.refsInRow(r);
       const noText=!rowRefs.some(ref=>typeof book.value(ref)==='string'&&String(book.value(ref)).trim()!=='');
-      const noHours=[layout.normal,layout.extra].every(c=>book.value(c+r)===''||book.value(c+r)===0);
+      const noHours=[layout.normal,layout.extra].filter((c):c is string=>!!c).every(c=>book.value(c+r)===''||book.value(c+r)===0);
       const allowed=new Set([layout.normal,layout.extra,layout.hours,layout.rate,layout.gross,layout.net,layout.iss,layout.pay,layout.tax].filter(Boolean));
       const noOtherData=rowRefs.every(ref=>book.value(ref)===''||allowed.has(colOf(ref)));
       if(section.length&&noText&&noHours&&noOtherData){emptyRows.push(r);continue;}
@@ -169,13 +212,15 @@ export function processPayroll(bytes:Uint8Array,filename='',referenceOverride=''
       } else if(/^TOTAL GERAL/.test(norm(label)) && hasGross){finalRow=r;originalTotal=num(book.value(layout.gross+r));}
     }
   }
-  if(!workers.length)throw new Error('Não encontrei linhas de funcionários com os cabeçalhos de horas e valores esperados.');
   const checkTotal=(r:number,rs:number[],l:Layout)=>{
-    const cols=[l.hours,l.gross,l.net,l.iss,l.pay,l.tax].filter((x):x is string=>!!x);
+    const cols=[l.hours||l.normal,l.gross,l.net,l.iss,l.pay,l.tax].filter((x):x is string=>!!x);
     const calc=book.calculate().results;
     for(const col of cols){
+      const ref=col+r;
+      // A merged label may cover the quantity column in the grand total.
+      if(book.isMergedInterior(ref)||(!l.hours&&col===l.normal&&book.value(ref)===''&&!book.formulas.has(ref)))continue;
       const expected=rs.reduce((a,x)=>a+(calc.get(col+x)??(num(book.value(col+x))||0)),0);
-      const ref=col+r, actual=calc.get(ref)??num(book.value(ref));
+      const actual=calc.get(ref)??num(book.value(ref));
       if(!Number.isFinite(actual)||!near(actual,expected)){
         const runs:number[][]=[];
         for(const x of rs){const last=runs[runs.length-1];if(last&&last[last.length-1]===x-1)last.push(x);else runs.push([x]);}

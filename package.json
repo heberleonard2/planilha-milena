@@ -7,7 +7,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "test": "tsx tests/check.ts && tsx tests/layout.ts",
+    "test": "tsx tests/check.ts && tsx tests/layout.ts && tsx tests/multisheet.ts && tsx tests/plans.ts",
     "check": "astro check",
     "example": "tsx scripts/generate-example.ts"
   },

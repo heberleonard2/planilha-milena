@@ -4,6 +4,14 @@ import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const parse = (s: string) => new DOMParser().parseFromString(s, 'application/xml') as unknown as Document;
 const serialize = (d: Document) => new XMLSerializer().serializeToString(d as never);
+const resolvePart=(base:string,target:string)=>{
+  if(target.startsWith('/'))return target.slice(1);
+  const parts=base.split('/');parts.pop();
+  for(const part of target.split('/')){
+    if(part==='..')parts.pop();else if(part&&part!=='.')parts.push(part);
+  }
+  return parts.join('/');
+};
 const elements = (e: Document | Element, tag: string) => Array.from(e.getElementsByTagNameNS(NS, tag));
 const direct = (e: Element, tag: string) => Array.from(e.childNodes).find(n => n.nodeType === 1 && (n as Element).localName === tag) as Element | undefined;
 export const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
@@ -32,18 +40,76 @@ export class Workbook {
   deletedRows:number[] = [];
   deletedRowCells = new Map<number, {ref:string; state:CellState; style:number}[]>();
   deletedRowReasons = new Map<number,string>();
-  constructor(bytes: Uint8Array) {
-    this.files = unzipSync(bytes);
+  sheetName:string;
+  sheetIndex:number;
+  sheetId:string;
+  private siblings:Workbook[]=[];
+  static openSheets(bytes:Uint8Array):Workbook[]{
+    const files=unzipSync(bytes);
+    const book=parse(strFromU8(files['xl/workbook.xml']));
+    const count=elements(book,'sheet').length;
+    if(!count)throw new Error('Nenhuma aba encontrada.');
+    const sheets=Array.from({length:count},(_,i)=>new Workbook(bytes,i,files));
+    for(const sheet of sheets)sheet.siblings=sheets;
+    return sheets;
+  }
+  // Make an independent workbook for one measurement tab.
+  static extractSheet(bytes:Uint8Array,index:number):Uint8Array {
+    const files=unzipSync(bytes);
+    const book=parse(strFromU8(files['xl/workbook.xml']));
+    const sheets=elements(book,'sheet');
+    if(!sheets[index])throw new Error('Aba da medição não encontrada.');
+    if(sheets.length===1)return bytes;
+    const rels=parse(strFromU8(files['xl/_rels/workbook.xml.rels']));
+    const types=parse(strFromU8(files['[Content_Types].xml']));
+    const selected=sheets[index].getAttribute('r:id');
+    const removedIds=new Set(sheets.filter((_,i)=>i!==index).map(s=>s.getAttribute('r:id')));
+    const removedNames=sheets.filter((_,i)=>i!==index).map(s=>s.getAttribute('name')||'');
+    for(const s of sheets)if(s.getAttribute('r:id')!==selected)s.parentNode?.removeChild(s);
+    sheets[index].setAttribute('sheetId','1');
+    const removedParts=new Set<string>();
+    for(const rel of Array.from(rels.getElementsByTagName('Relationship'))){
+      const type=rel.getAttribute('Type')||'',id=rel.getAttribute('Id'),target=rel.getAttribute('Target');
+      if((removedIds.has(id)||type.endsWith('/calcChain'))&&target){
+        const part=resolvePart('xl/workbook.xml',target);
+        removedParts.add('/'+part);delete files[part];
+        const pieces=part.split('/'),file=pieces.pop()!;
+        delete files[pieces.join('/')+'/_rels/'+file+'.rels'];
+        rel.parentNode?.removeChild(rel);
+      }
+    }
+    for(const el of elements(book,'definedName')){
+      const local=el.getAttribute('localSheetId'),text=el.textContent||'';
+      if((local!==null&&local!==''&&Number(local)!==index)||
+        removedNames.some(name=>name&&(text.includes("'"+name.replace(/'/g,"''")+"'!")||text.includes(name+'!'))))
+        el.parentNode?.removeChild(el);
+      else if(local!==null&&local!=='')el.setAttribute('localSheetId','0');
+    }
+    for(const el of elements(book,'workbookView'))el.setAttribute('activeTab','0');
+    for(const el of Array.from(types.getElementsByTagName('Override')))
+      if(removedParts.has(el.getAttribute('PartName')||''))el.parentNode?.removeChild(el);
+    files['xl/workbook.xml']=strToU8(serialize(book));
+    files['xl/_rels/workbook.xml.rels']=strToU8(serialize(rels));
+    files['[Content_Types].xml']=strToU8(serialize(types));
+    return zipSync(files,{level:6});
+  }
+  constructor(bytes: Uint8Array, sheetIndex?:number, files?:Record<string,Uint8Array>) {
+    this.files = files||unzipSync(bytes);
     const read = (p: string) => { if (!this.files[p]) throw new Error('Arquivo Excel incompleto.'); return strFromU8(this.files[p]); };
     const book = parse(read('xl/workbook.xml'));
     const sheets = elements(book, 'sheet');
-    if (sheets.length !== 1) throw new Error('Use uma pasta de trabalho com uma única aba.');
-    const id = sheets[0].getAttribute('r:id');
+    if(sheetIndex===undefined&&sheets.length!==1)throw new Error('Selecione uma aba da pasta de trabalho.');
+    this.sheetIndex=sheetIndex??0;
+    const sheet=sheets[this.sheetIndex];
+    if(!sheet)throw new Error('Aba não encontrada.');
+    this.sheetName=sheet.getAttribute('name')||'Aba '+(this.sheetIndex+1);
+    this.sheetId=sheet.getAttribute('sheetId')||String(this.sheetIndex+1);
+    const id = sheet.getAttribute('r:id');
     const rels = parse(read('xl/_rels/workbook.xml.rels'));
     const rel = Array.from(rels.getElementsByTagName('Relationship')).find(r => r.getAttribute('Id') === id);
     const target = rel?.getAttribute('Target');
     if (!target) throw new Error('Aba não encontrada.');
-    this.path = target.startsWith('/') ? target.slice(1) : 'xl/'+target.replace(/^\.\//,'');
+    this.path = resolvePart('xl/workbook.xml',target);
     this.doc = parse(read(this.path));
     if (this.files['xl/sharedStrings.xml']) {
       this.strings = elements(parse(read('xl/sharedStrings.xml')), 'si').map(s => elements(s,'t').map(t => t.textContent || '').join(''));
@@ -77,6 +143,15 @@ export class Workbook {
     return result.sort((a,b)=>{const [ac,ar]=split(a.ref),[bc,br]=split(b.ref);return ar-br||colNum(ac)-colNum(bc);});
   }
   state(ref:string):CellState {return {value:this.value(ref),formula:this.formulas.get(ref)};}
+  isMergedInterior(ref:string):boolean {
+    const [column,row]=split(ref),col=colNum(column);
+    return elements(this.doc,'mergeCell').some(el=>{
+      const [start,end]=(el.getAttribute('ref')||'').split(':');
+      if(!start||!end)return false;
+      const [a,ar]=split(start),[b,br]=split(end);
+      return row>=ar&&row<=br&&col>=colNum(a)&&col<=colNum(b)&&ref!==start;
+    });
+  }
   value(ref: string): string | number {
     const c = this.cells.get(ref); if (!c) return '';
     const t = c.getAttribute('t'), v = direct(c,'v')?.textContent || '';
@@ -197,19 +272,36 @@ export class Workbook {
     this.cells=cells;this.formulas=formulas;this.original=original;this.reasons=reasons;
     const bookDoc=parse(strFromU8(this.files['xl/workbook.xml']));
     for(const el of elements(bookDoc,'definedName')){
-      if((el.getAttribute('name')||'').startsWith('_xlnm.Print_')&&el.textContent)el.textContent=rewrite(el.textContent);
+      if((el.getAttribute('name')||'').startsWith('_xlnm.Print_')&&
+        el.getAttribute('localSheetId')===String(this.sheetIndex)&&el.textContent)el.textContent=rewrite(el.textContent);
     }
     this.files['xl/workbook.xml']=strToU8(serialize(bookDoc));
     const chain=this.files['xl/calcChain.xml'];
     if(chain){
       const doc=parse(strFromU8(chain));
+      let sheetId=this.siblings[0]?.sheetId||'1';
       for(const c of elements(doc,'c')){
+        sheetId=c.getAttribute('i')||sheetId;
+        c.setAttribute('i',sheetId);
+        if(sheetId!==this.sheetId)continue;
         const ref=c.getAttribute('r')||'';if(!ref)continue;
         const next=moveRef(ref);if(next)c.setAttribute('r',next);else c.parentNode?.removeChild(c);
       }
       this.files['xl/calcChain.xml']=strToU8(serialize(doc));
     }
-    for(const path of Object.keys(this.files).filter(p=>/^xl\/drawings\/drawing\d+\.xml$/.test(p))){
+    const sheetParts=this.path.split('/'),sheetFile=sheetParts.pop()!;
+    const relPath=sheetParts.join('/')+'/_rels/'+sheetFile+'.rels';
+    const drawingPaths:string[]=[];
+    if(this.files[relPath]){
+      const relDoc=parse(strFromU8(this.files[relPath]));
+      for(const rel of Array.from(relDoc.getElementsByTagName('Relationship'))){
+        if((rel.getAttribute('Type')||'').endsWith('/drawing')){
+          const target=rel.getAttribute('Target');if(target)drawingPaths.push(resolvePart(this.path,target));
+        }
+      }
+    }
+    for(const path of drawingPaths){
+      if(!this.files[path])continue;
       const doc=parse(strFromU8(this.files[path]));
       let changed=false;
       for(const el of Array.from(doc.getElementsByTagName('*')).filter(e=>e.localName==='row')){
@@ -279,7 +371,8 @@ export class Workbook {
     return changed;
   }
   export(): Uint8Array {
-    this.files[this.path]=strToU8(serialize(this.doc));
+    for(const sheet of this.siblings.length?this.siblings:[this])
+      this.files[sheet.path]=strToU8(serialize(sheet.doc));
     return zipSync(this.files,{level:6});
   }
 }

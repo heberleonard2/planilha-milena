@@ -202,6 +202,7 @@ export function SpreadsheetReview({pay,measurement}:{pay:Workbook;measurement:Wo
         <div className="inspector-top"><div className="inspector-label"><HighlightOutlined/> <strong>{deleted!==null?'Linha '+deleted+' removida':current||'Sem alterações'}</strong></div>
           <div className="inspector-nav">
             <Select aria-label="Localizar alteração" size="small" showSearch optionFilterProp="label" placeholder="Localizar célula"
+              popupMatchSelectWidth={false} classNames={{popup:{root:'adjustment-dropdown'}}}
               value={entryIndex>=0?current:undefined} onChange={ref=>select(ref,true)} options={entries}/>
             <Button size="small" icon={<ArrowLeftOutlined/>} aria-label="Alteração anterior" disabled={!entries.length} onClick={()=>move(-1)}/>
             <Button size="small" icon={<ArrowRightOutlined/>} aria-label="Próxima alteração" disabled={!entries.length} onClick={()=>move(1)}/>
